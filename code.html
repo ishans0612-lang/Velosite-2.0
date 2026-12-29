@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VeloSite Code Studio</title><link rel="stylesheet" href="studio.css">
+<header><a href="../index.html">Back to VeloSite</a><select id="lang" aria-label="Language"><option value="js">JavaScript</option><option value="py">Python</option><option value="sql">SQL (SQLite)</option></select><button id="run">Run</button><button id="stop">Stop</button><button id="dl">Download</button><span id="st" role="status">Ready</span></header>
+<main><textarea id="src" spellcheck="false" aria-label="Code"></textarea><pre id="log" aria-live="polite"></pre></main>
+<script>
+const $=id=>document.getElementById(id), demo={js:"console.log('Hello from JavaScript')",py:"for i in range(3):\n    print('Hello from Python', i)",sql:"CREATE TABLE shop(item TEXT, price INT);\nINSERT INTO shop VALUES ('Tea',20),('Coffee',60);\nSELECT * FROM shop;"};
+let lang='js', worker;
+const get=k=>{try{return localStorage.getItem('velo-code-'+k)}catch{return null}};
+const keep=()=>{try{localStorage.setItem('velo-code-'+lang,$('src').value)}catch{$('st').textContent='Could not save. Download a copy.'}};
+const load=()=>$('src').value=get(lang)??demo[lang];
+function stop(msg){worker?.terminate();worker=null;$('run').disabled=false;$('st').textContent=msg}
+function run(){keep();$('log').textContent='';$('run').disabled=true;$('st').textContent='Running…';
+  if(!worker){worker=new Worker('runner.js');
+    worker.onmessage=({data:d})=>{if(d.out!==undefined&&$('log').textContent.length<1e5)$('log').textContent+=d.out+'\n';if(d.note)$('st').textContent=d.note;if(d.done){$('st').textContent=d.done;$('run').disabled=false}};
+    worker.onerror=()=>stop('Could not load. Check your connection.')}
+  worker.postMessage({lang,code:$('src').value})}
+$('run').onclick=run;$('stop').onclick=()=>stop('Stopped');$('src').oninput=keep;
+$('lang').onchange=e=>{stop('Ready');lang=e.target.value;$('log').textContent='';load()};
+$('src').onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')run()};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('src').value]));a.download='main.'+lang;a.click()};
+load();
+</script></html>

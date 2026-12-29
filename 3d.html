@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VeloSite 3D Studio</title><link rel="stylesheet" href="studio.css">
+<header><a href="../index.html">Back to VeloSite</a><select id="add" aria-label="Add shape"><option value="">Add shape</option><option>Box</option><option>Sphere</option><option>Cylinder</option><option>Cone</option><option>Torus</option></select><select id="mode" aria-label="Tool"><option value="translate">Move</option><option value="rotate">Rotate</option><option value="scale">Resize</option></select><input type="color" id="col" value="#4f8cff" aria-label="Color"><button id="del">Delete</button><button id="glb">Export GLB</button><span id="st" role="status">Loading 3D engine…</span></header>
+<div id="view"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const $=id=>document.getElementById(id), box=$('view'), KEY='velo-3d';
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));box.append(R.domElement);
+const scene=new T.Scene(), models=new T.Group(), cam=new T.PerspectiveCamera(50,1,.1,500);cam.position.set(5,4,7);
+const sun=new T.DirectionalLight(0xffffff,2);sun.position.set(4,8,5);
+scene.add(models,sun,new T.HemisphereLight(0xffffff,0x334455,1.5),new T.GridHelper(20,20,0x555b66,0x30343b));
+const orbit=new OrbitControls(cam,R.domElement), tc=new TransformControls(cam,R.domElement);scene.add(tc);
+let sel=null;
+const G={Box:()=>new T.BoxGeometry(),Sphere:()=>new T.SphereGeometry(.6,32,16),Cylinder:()=>new T.CylinderGeometry(.5,.5,1,32),Cone:()=>new T.ConeGeometry(.6,1.2,32),Torus:()=>new T.TorusGeometry(.6,.2,16,48)};
+function make(type,color,m){const o=new T.Mesh(G[type](),new T.MeshStandardMaterial({color}));o.name=type;if(m)new T.Matrix4().fromArray(m).decompose(o.position,o.quaternion,o.scale);else o.position.set(models.children.length%5-2,.6,0);models.add(o);return o}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(models.children.map(o=>{o.updateMatrix();return[o.name,o.material.color.getHex(),o.matrix.toArray()]})));$('st').textContent='Saved'}catch{$('st').textContent='Could not save. Export a copy.'}}
+function pick(o){sel=o;if(o){tc.attach(o);$('col').value='#'+o.material.color.getHexString()}else tc.detach()}
+$('add').onchange=e=>{if(e.target.value){pick(make(e.target.value,$('col').value));save()}e.target.value=''};
+$('mode').onchange=e=>tc.setMode(e.target.value);
+$('col').oninput=e=>{if(sel){sel.material.color.set(e.target.value);save()}};
+$('del').onclick=()=>{if(sel){models.remove(sel);pick(null);save()}};
+tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value)save()});
+let down;
+R.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY,tc.axis]);
+R.domElement.addEventListener('pointerup',e=>{if(!down||down[2]||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=R.domElement.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);pick(ray.intersectObjects(models.children)[0]?.object||null)});
+$('glb').onclick=()=>new GLTFExporter().parse(models,data=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download='scene.glb';a.click()},()=>$('st').textContent='Export failed',{binary:true});
+new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;R.setSize(w,h,false);R.domElement.style.cssText='width:100%;height:100%';cam.aspect=w/h;cam.updateProjectionMatrix()}).observe(box);
+try{(JSON.parse(localStorage.getItem(KEY))||[]).forEach(a=>make(...a))}catch{}
+$('st').textContent='Ready';
+R.setAnimationLoop(()=>R.render(scene,cam));
+</script></html>
